@@ -202,9 +202,7 @@ def text_card(title: Title, *, plot: str, plain: bool, director: bool = False) -
 
 def text_full(title: Title, *, plot: str, plain: bool, director: bool = False) -> str:
     lines = [heading_text(title)]
-    meta = "  ·  ".join(
-        bit for bit in (title.kind, title.rated, title.runtime) if bit
-    )
+    meta = "  ·  ".join(bit for bit in (title.kind, title.rated, title.runtime) if bit)
     if meta:
         lines.append(meta)
     sub = _subtitle(title, include_director=not director)

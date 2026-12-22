@@ -30,7 +30,11 @@ class RedisCache:
             socket_connect_timeout=0.4,
             socket_timeout=0.4,
         )
-        self._client.ping()
+        try:
+            self._client.ping()
+        except Exception:
+            self._client.close()
+            raise
 
     def get(self, key: str) -> dict[str, Any] | None:
         raw = self._client.get(_namespaced(key))

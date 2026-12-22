@@ -36,8 +36,8 @@ dev = ["pytest>=8", "ruff>=0.6"]
 score = "score.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/thaikolja/score"
-Repository = "https://github.com/thaikolja/score"
+Homepage = "https://github.com/thaikolja/score-cli"
+Repository = "https://github.com/thaikolja/score-cli"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/score"]

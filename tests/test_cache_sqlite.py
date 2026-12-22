@@ -33,6 +33,14 @@ def test_sqlite_roundtrip_and_expiry(tmp_path: Path) -> None:
     cache.close()
 
 
+def test_sqlite_files_are_private(tmp_path: Path) -> None:
+    path = tmp_path / "nested" / "score.sqlite"
+    cache = SqliteCache(path)
+    cache.close()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+
+
 def test_sqlite_ignores_corrupt_payload(tmp_path: Path) -> None:
     cache = SqliteCache(tmp_path / "score.sqlite", now=lambda: 50.0)
     cache._conn.execute(

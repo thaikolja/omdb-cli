@@ -10,3 +10,8 @@ build/
 *.m4a
 header.txt
 .idea
+.env
+.env.*
+.coverage
+htmlcov/
+*.sqlite

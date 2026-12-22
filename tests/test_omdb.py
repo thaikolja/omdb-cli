@@ -12,7 +12,7 @@
 import httpx
 import pytest
 
-from score.omdb import AuthError, NotFound, OmdbClient
+from score.omdb import AuthError, NetworkError, NotFound, OmdbClient, OmdbError
 from tests.payloads import BAD_KEY, MATRIX, NOT_FOUND, SEARCH
 
 
@@ -26,6 +26,7 @@ def test_fetch_title_redacts_the_key() -> None:
         assert request.url.params["apikey"] == "secret-key"
         assert request.url.params["t"] == "The Matrix"
         assert request.url.params["y"] == "1999"
+        assert request.headers["user-agent"].startswith("score/")
         return httpx.Response(200, json=MATRIX)
 
     http, client = _client(handler)
@@ -94,3 +95,48 @@ def test_search_returns_hits_and_empty_on_not_found() -> None:
     http, client = _client(missing)
     with http:
         assert client.search("zzzz", year=None, kind=None) == []
+
+
+def test_season_without_an_episode_is_not_a_score() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "Title": "The Office",
+                "Season": "1",
+                "Episodes": [{"Title": "Pilot", "imdbID": "tt0664521"}],
+                "Response": "True",
+            },
+        )
+
+    http, client = _client(handler)
+    with http, pytest.raises(OmdbError, match="--episode"):
+        client.fetch_title(
+            title="The Office",
+            imdb_id=None,
+            year=None,
+            kind="series",
+            season=1,
+            episode=None,
+            plot="short",
+        )
+
+
+def test_timeout_does_not_keep_the_api_key() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    http, client = _client(handler)
+    with http, pytest.raises(NetworkError, match="did not answer") as caught:
+        client.fetch_title(
+            title="The Matrix",
+            imdb_id=None,
+            year=None,
+            kind=None,
+            season=None,
+            episode=None,
+            plot="short",
+        )
+    assert caught.value.__cause__ is None
+    assert "secret-key" not in str(caught.value)
+    assert "secret-key" not in caught.value.detail

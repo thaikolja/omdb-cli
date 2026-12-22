@@ -10,6 +10,7 @@
 # @version  0.1.0
 
 import argparse
+import os
 import re
 import sys
 import webbrowser
@@ -27,12 +28,13 @@ from score.render import View, render_search, render_title, status
 
 _IMDB_ID = re.compile(r"tt\d+", re.IGNORECASE)
 _IMDB_URL = re.compile(
-    r"https?://(?:www\.)?imdb\.com/title/(tt\d+)(?:/.*)?",
+    r"(?:https?://)?(?:[\w-]+\.)?imdb\.com/title/(tt\d+)(?:[/?#].*)?",
     re.IGNORECASE,
 )
 
 
 def main(argv: Sequence[str] | None = None, *, http: httpx.Client | None = None) -> int:
+    _prepare_stdio()
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
     validate(parser, args)
@@ -61,6 +63,9 @@ def main(argv: Sequence[str] | None = None, *, http: httpx.Client | None = None)
             return _execute(args, client, cache, settings)
         finally:
             cache.close()
+    except KeyboardInterrupt:
+        _fail("Stopped.")
+        return 130
     except NotFound:
         target = args.imdb_id or args.query
         _fail(f'OMDb has no match for "{target}".')
@@ -212,6 +217,8 @@ def validate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
         parser.error("--episode requires --season")
     if args.search and args.imdb_id:
         parser.error("--search uses a title, not --id")
+    if args.search and (args.season is not None or args.episode is not None):
+        parser.error("--search does not take --season or --episode")
     if args.search and args.open:
         parser.error("--open needs a single title, not --search")
     if args.search and not args.query:
@@ -289,7 +296,13 @@ def _cached(
     label: str,
 ) -> Any:
     if settings.cache_enabled and not settings.refresh:
-        hit = cache.get(key)
+        try:
+            hit = cache.get(key)
+        except Exception as exc:
+            # A broken cache must not block the live lookup.
+            hit = None
+            if verbose:
+                _note(f"cache read failed ({type(exc).__name__})")
         if isinstance(hit, dict):
             parsed = _from_cache(hit)
             if parsed is not None:
@@ -372,7 +385,7 @@ def _title_key(args: argparse.Namespace) -> str:
 def _view(args: argparse.Namespace) -> View:
     machine = args.quiet or args.json
     plain = args.plain or machine
-    color = sys.stdout.isatty() and not (args.no_color or plain)
+    color = sys.stdout.isatty() and not (plain or args.no_color or _no_color())
     return View(
         format=args.format,
         plot=args.plot,
@@ -398,6 +411,22 @@ def _part(value: object) -> str:
     if value is None:
         return ""
     return str(value)
+
+
+def _no_color() -> bool:
+    # https://no-color.org — an empty value still disables color.
+    return "NO_COLOR" in os.environ
+
+
+def _prepare_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(errors="replace")
+        except (OSError, ValueError):
+            continue
 
 
 def _fail(message: str) -> None:

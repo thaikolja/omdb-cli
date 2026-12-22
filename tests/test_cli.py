@@ -10,12 +10,15 @@
 # @version  0.1.0
 
 import json
+import sys
 from pathlib import Path
 
 import httpx
 import pytest
 
-from score.cli import build_parser, main
+from score.cli import _cached, build_parser, main
+from score.config import Settings
+from score.models import parse_title
 from tests.payloads import MATRIX, NOT_FOUND, SEARCH
 
 FLAGS = (
@@ -60,6 +63,9 @@ def test_usage_errors_exit_before_the_network() -> None:
     with pytest.raises(SystemExit) as imdb_id:
         main(["--id", "matrix"])
     assert imdb_id.value.code == 2
+    with pytest.raises(SystemExit) as search_season:
+        main(["Show", "--search", "--season", "1"])
+    assert search_season.value.code == 2
 
 
 def test_missing_api_key(
@@ -123,11 +129,21 @@ def test_positional_imdb_id(
     with http:
         assert main(["TT0133093", "--quiet"], http=http) == 0
         assert capsys.readouterr().out.strip() == "8.7  83%  73"
-        assert main(
-            ["https://www.imdb.com/title/tt0133093/", "--quiet"],
-            http=http,
-        ) == 0
-    assert seen == ["tt0133093", "tt0133093"]
+        assert (
+            main(
+                ["https://www.imdb.com/title/tt0133093/", "--quiet"],
+                http=http,
+            )
+            == 0
+        )
+        assert (
+            main(
+                ["https://m.imdb.com/title/tt0133093?ref_=nv_sr", "--quiet"],
+                http=http,
+            )
+            == 0
+        )
+    assert seen == ["tt0133093", "tt0133093", "tt0133093"]
 
 
 def test_card_hides_the_raw_document(
@@ -256,6 +272,50 @@ def test_api_key_flag_overrides_the_environment(
         code = main(["The Matrix", "--api-key", "from-flag", "--quiet"], http=http)
     assert code == 0
     assert capsys.readouterr().out.strip() == "8.7  83%  73"
+
+
+def test_no_color_disables_rich_output(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OMDB_API_KEY", "test-key")
+    monkeypatch.setenv("NO_COLOR", "")
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    http, _calls = _http(lambda request: httpx.Response(200, json=MATRIX))
+    with http:
+        assert main(["The Matrix"], http=http) == 0
+    out = capsys.readouterr().out
+    assert "[8.7]" in out
+    assert "\x1b" not in out
+
+
+def test_cache_read_failure_still_returns_the_score(tmp_path: Path) -> None:
+    class Boom:
+        name = "sqlite"
+
+        def get(self, key: str) -> dict[str, object]:
+            raise OSError("locked")
+
+        def set(self, key: str, value: dict[str, object], ttl: int) -> None:
+            raise OSError("locked")
+
+        def close(self) -> None:
+            return None
+
+    settings = Settings(
+        api_key="test-key",
+        timeout=8,
+        redis_url="redis://127.0.0.1:6399/0",
+        cache_path=tmp_path / "score.sqlite",
+        cache_enabled=True,
+        refresh=False,
+        cache_ttl=60,
+    )
+    title = parse_title(MATRIX)
+    found = _cached(
+        Boom(), settings, verbose=False, key="k", fetch=lambda: title, label="Fetching…"
+    )
+    assert found == title
 
 
 def _http(handler: object) -> tuple[httpx.Client, dict[str, int]]:

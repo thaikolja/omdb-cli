@@ -10,6 +10,7 @@
 # @version  0.1.0
 
 import json
+import os
 import sqlite3
 import time
 from collections.abc import Callable
@@ -22,8 +23,13 @@ class SqliteCache:
 
     def __init__(self, path: Path, *, now: Callable[[], float] | None = None) -> None:
         self._now = now or time.time
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(path)
+        parent = path.parent
+        parent_existed = parent.exists()
+        parent.mkdir(parents=True, exist_ok=True)
+        if not parent_existed:
+            _chmod(parent, 0o700)
+        self._conn = sqlite3.connect(path, timeout=1)
+        _chmod(path, 0o600)
         self._conn.execute(
             """
             CREATE TABLE IF NOT EXISTS entries (
@@ -75,3 +81,10 @@ class SqliteCache:
             "DELETE FROM entries WHERE expires_at <= ?",
             (int(self._now()),),
         )
+
+
+def _chmod(path: Path, mode: int) -> None:
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        return

@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from score import __version__
 from score.models import SearchHit, Title, parse_search, parse_title
 
 _ENDPOINT = "https://www.omdbapi.com/"
@@ -67,8 +68,17 @@ class OmdbClient:
             params["Season"] = str(season)
         if episode is not None:
             params["Episode"] = str(episode)
+        payload = self._get(params)
+        # A season request without an episode returns a list, not one scored title.
+        imdb_id = payload.get("imdbID")
+        has_id = isinstance(imdb_id, str) and imdb_id.strip() not in {"", "N/A"}
+        if isinstance(payload.get("Episodes"), list) and not has_id:
+            raise OmdbError(
+                "OMDb returned a season list. Pass --episode to score one episode.",
+                detail=self.last_url,
+            )
         try:
-            return parse_title(self._get(params))
+            return parse_title(payload)
         except ValueError as exc:
             raise OmdbError(str(exc), detail=self.last_url) from exc
 
@@ -94,18 +104,25 @@ class OmdbClient:
         full = {"apikey": self._api_key, **params}
         self.last_url = _redacted_url(full)
         try:
-            response = self._http.get(_ENDPOINT, params=full)
-        except httpx.TimeoutException as exc:
+            # Drop the chained httpx error. Its request URL still contains the key.
+            response = self._http.get(
+                _ENDPOINT,
+                params=full,
+                timeout=self._timeout,
+                headers={"User-Agent": f"score/{__version__}"},
+                follow_redirects=False,
+            )
+        except httpx.TimeoutException:
             raise NetworkError(
                 f"OMDb did not answer within {self._timeout:g}s.",
                 detail=self.last_url,
-            ) from exc
+            ) from None
         except httpx.HTTPError as exc:
             raise NetworkError(
                 f"Could not reach OMDb ({type(exc).__name__}).",
                 detail=self.last_url,
-            ) from exc
-        if response.status_code >= 400:
+            ) from None
+        if response.status_code != 200:
             raise NetworkError(
                 f"OMDb returned HTTP {response.status_code}.",
                 detail=self.last_url,
