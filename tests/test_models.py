@@ -22,6 +22,8 @@ def test_parse_title_keeps_scores_and_drops_nothing_raw() -> None:
     assert title.scores.imdb_votes == "2,100,000"
     assert title.scores.rotten_tomatoes == 83
     assert title.scores.metacritic == 73
+    assert title.awards.startswith("Won 4 Oscars")
+    assert title.box_office == "$172,076,928"
     assert title.actors.startswith("Keanu")
     dumped = title.to_dict()
     assert "Poster" not in dumped

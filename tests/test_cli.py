@@ -25,6 +25,7 @@ FLAGS = (
     "--season",
     "--episode",
     "--search",
+    "--director",
     "--plot",
     "--format",
     "--quiet",
@@ -46,6 +47,7 @@ def test_help_lists_the_flags() -> None:
     text = build_parser().format_help()
     for flag in FLAGS:
         assert flag in text
+    assert "compact (default)" in text
 
 
 def test_usage_errors_exit_before_the_network() -> None:
@@ -70,7 +72,7 @@ def test_missing_api_key(
     assert "OMDB_API_KEY" in capsys.readouterr().err
 
 
-def test_card_hides_the_raw_document(
+def test_compact_is_the_default(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -80,6 +82,64 @@ def test_card_hides_the_raw_document(
         code = main(["The", "Matrix"], http=http)
     assert code == 0
     out = capsys.readouterr().out
+    assert "The Matrix (1999)" in out
+    assert "[8.7]" in out
+    assert "87%" in out
+    assert "83%" not in out
+    assert "Keanu" not in out
+    assert "https://www.imdb.com/title/tt0133093/" in out
+    assert "Poster" not in out
+    assert calls["n"] == 1
+
+
+def test_full_format_prints_the_extra_details(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OMDB_API_KEY", "test-key")
+    http, _calls = _http(lambda request: httpx.Response(200, json=MATRIX))
+    with http:
+        code = main(["The Matrix", "--format", "full", "--plain"], http=http)
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Cast            Keanu Reeves" in out
+    assert "Won 4 Oscars" in out
+    assert "Box office      $172,076,928" in out
+
+
+def test_positional_imdb_id(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OMDB_API_KEY", "test-key")
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.params["i"])
+        assert "t" not in request.url.params
+        return httpx.Response(200, json=MATRIX)
+
+    http, _calls = _http(handler)
+    with http:
+        assert main(["TT0133093", "--quiet"], http=http) == 0
+        assert capsys.readouterr().out.strip() == "8.7  83%  73"
+        assert main(
+            ["https://www.imdb.com/title/tt0133093/", "--quiet"],
+            http=http,
+        ) == 0
+    assert seen == ["tt0133093", "tt0133093"]
+
+
+def test_card_hides_the_raw_document(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OMDB_API_KEY", "test-key")
+    http, calls = _http(lambda request: httpx.Response(200, json=MATRIX))
+    with http:
+        code = main(["The", "Matrix", "--format", "card"], http=http)
+    assert code == 0
+    out = capsys.readouterr().out
     assert "The Matrix" in out
     assert "★★★★★★★★★☆" in out
     assert "83%" in out
@@ -87,6 +147,19 @@ def test_card_hides_the_raw_document(
     assert "imdbRating" not in out
     assert "example.test" not in out
     assert calls["n"] == 1
+
+
+def test_director_flag_prints_the_names(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OMDB_API_KEY", "test-key")
+    http, _calls = _http(lambda request: httpx.Response(200, json=MATRIX))
+    with http:
+        code = main(["The Matrix", "--director", "--plain"], http=http)
+    assert code == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "Director        Lana Wachowski, Lilly Wachowski" in lines
 
 
 def test_quiet_json_and_search(

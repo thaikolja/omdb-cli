@@ -25,7 +25,11 @@ from score.models import SearchHit, Title
 from score.omdb import NotFound, OmdbClient, OmdbError
 from score.render import View, render_search, render_title, status
 
-_IMDB_ID = re.compile(r"^tt\d+$")
+_IMDB_ID = re.compile(r"tt\d+", re.IGNORECASE)
+_IMDB_URL = re.compile(
+    r"https?://(?:www\.)?imdb\.com/title/(tt\d+)(?:/.*)?",
+    re.IGNORECASE,
+)
 
 
 def main(argv: Sequence[str] | None = None, *, http: httpx.Client | None = None) -> int:
@@ -76,12 +80,12 @@ def main(argv: Sequence[str] | None = None, *, http: httpx.Client | None = None)
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="score",
-        description="Look up movie and series scores from OMDb.",
+        description="Look up a movie or series by title or IMDb id.",
     )
     parser.add_argument(
         "title",
         nargs="*",
-        help="Title words, joined into one lookup. Optional with --id.",
+        help="Title words, or an IMDb id (tt0133093). Optional with --id.",
     )
     parser.add_argument(
         "-V",
@@ -126,6 +130,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     output = parser.add_argument_group("output")
     output.add_argument(
+        "-d",
+        "--director",
+        action="store_true",
+        help="Show the director on its own line, with the scores.",
+    )
+    output.add_argument(
         "-p",
         "--plot",
         choices=("short", "full", "off"),
@@ -135,15 +145,19 @@ def build_parser() -> argparse.ArgumentParser:
     output.add_argument(
         "-f",
         "--format",
-        choices=("card", "compact"),
-        default="card",
-        help="card (default) or compact, a single line.",
+        choices=("compact", "card", "full"),
+        default="compact",
+        help=(
+            "compact (default): title, IMDb bar, and links. "
+            "card: the main details. "
+            "full: cast, awards, and box office too."
+        ),
     )
     output.add_argument(
         "-q",
         "--quiet",
         action="store_true",
-        help="Print the three scores only.",
+        help="Print the three scores only. With --director, the director follows.",
     )
     output.add_argument(
         "--json",
@@ -205,9 +219,15 @@ def validate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if not args.search and not args.query and not args.imdb_id:
         parser.error("pass a title or --id")
     if args.imdb_id is not None:
-        if not _IMDB_ID.match(args.imdb_id):
+        parsed = _as_imdb_id(args.imdb_id)
+        if parsed is None:
             parser.error("--id must look like tt0133093")
-        args.imdb_id = args.imdb_id.lower()
+        args.imdb_id = parsed
+    elif not args.search:
+        parsed = _as_imdb_id(args.query)
+        if parsed is not None:
+            args.imdb_id = parsed
+            args.query = ""
 
 
 def _execute(
@@ -360,7 +380,18 @@ def _view(args: argparse.Namespace) -> View:
         color=color,
         quiet=args.quiet,
         as_json=args.json,
+        director=args.director,
     )
+
+
+def _as_imdb_id(raw: str) -> str | None:
+    text = raw.strip()
+    if _IMDB_ID.fullmatch(text.rstrip("/")):
+        return text.rstrip("/").lower()
+    match = _IMDB_URL.fullmatch(text)
+    if match:
+        return match.group(1).lower()
+    return None
 
 
 def _part(value: object) -> str:

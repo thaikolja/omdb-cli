@@ -10,6 +10,7 @@
 # @version  0.1.0
 
 from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Any
 
@@ -49,6 +50,8 @@ class Title:
     director: str
     actors: str
     plot: str
+    awards: str
+    box_office: str
     imdb_id: str
     kind: str
     scores: Scores
@@ -63,6 +66,8 @@ class Title:
             "director": self.director,
             "actors": self.actors,
             "plot": self.plot,
+            "awards": self.awards,
+            "box_office": self.box_office,
             "imdb_id": self.imdb_id,
             "type": self.kind,
             "scores": self.scores.to_dict(),
@@ -82,6 +87,8 @@ class Title:
             director=str(data.get("director") or ""),
             actors=str(data.get("actors") or ""),
             plot=str(data.get("plot") or ""),
+            awards=str(data.get("awards") or ""),
+            box_office=str(data.get("box_office") or ""),
             imdb_id=str(data.get("imdb_id") or ""),
             kind=str(data.get("type") or ""),
             scores=Scores.from_dict(scores),
@@ -121,6 +128,8 @@ def parse_title(payload: dict[str, Any]) -> Title:
         director=_text(payload.get("Director")),
         actors=_text(payload.get("Actors")),
         plot=_text(payload.get("Plot")),
+        awards=_text(payload.get("Awards")),
+        box_office=_text(payload.get("BoxOffice")),
         imdb_id=_text(payload.get("imdbID")),
         kind=_text(payload.get("Type")),
         scores=Scores(

@@ -18,12 +18,14 @@ from textwrap import fill
 
 from rich.console import Console, Group
 from rich.panel import Panel
+from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
 from score.models import SearchHit, Title
 
 _CARD_WIDTH = 72
+_BAR_WIDTH = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +36,7 @@ class View:
     color: bool
     quiet: bool
     as_json: bool
+    director: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,17 +64,41 @@ def render_title(title: Title, view: View) -> None:
         _write(json.dumps(title.to_dict(), indent=2, ensure_ascii=False))
         return
     if view.quiet:
-        _write(quiet_line(title))
+        text = quiet_line(title)
+        if view.director:
+            text += "\n" + director_row(title)
+        _write(text)
         return
     if view.format == "compact":
-        _write(compact_line(title, plain=view.plain))
+        if view.plain or not view.color:
+            _write(compact_text(title, plain=view.plain, director=view.director))
+            return
+        console = Console(highlight=False)
+        console.print(rich_compact(title, director=view.director))
         return
+    full = view.format == "full"
     if view.plain or not view.color:
-        _write(text_card(title, plot=view.plot, plain=view.plain))
+        renderer = text_full if full else text_card
+        _write(
+            renderer(
+                title,
+                plot=view.plot,
+                plain=view.plain,
+                director=view.director,
+            )
+        )
         return
     console = Console(highlight=False)
     width = min(_CARD_WIDTH, console.width)
-    console.print(rich_card(title, plot=view.plot, width=width))
+    console.print(
+        rich_card(
+            title,
+            plot=view.plot,
+            width=width,
+            director=view.director,
+            full=full,
+        )
+    )
 
 
 def render_search(hits: list[SearchHit], view: View) -> None:
@@ -102,61 +129,146 @@ def quiet_line(title: Title) -> str:
     )
 
 
-def compact_line(title: Title, *, plain: bool) -> str:
-    rows = {row.label: row for row in score_rows(title, plain=plain)}
-    imdb = rows["IMDb"]
-    year = f" ({title.year})" if title.year else ""
-    return (
-        f"{title.title}{year}  "
-        f"IMDb {imdb.value} {imdb.graphic}  "
-        f"RT {rows['Rotten Tomatoes'].value}  "
-        f"MC {rows['Metacritic'].value}"
+def compact_text(title: Title, *, plain: bool, director: bool = False) -> str:
+    percent = imdb_percent(title.scores.imdb)
+    lines = [
+        heading_text(title),
+        "",
+        (
+            f"{format_score_marker(title.scores.imdb)}  "
+            f"{bar(percent, plain=plain, width=_BAR_WIDTH)}  "
+            f"{format_percent(percent)}"
+        ),
+    ]
+    if director:
+        lines.extend(["", director_row(title)])
+    links = text_links(title.imdb_id)
+    if links:
+        lines.extend(["", links])
+    return "\n".join(lines)
+
+
+def rich_compact(title: Title, *, director: bool) -> Group:
+    percent = imdb_percent(title.scores.imdb)
+    row = Table.grid(padding=(0, 2))
+    row.add_column(no_wrap=True)
+    row.add_column(no_wrap=True)
+    row.add_column(no_wrap=True)
+    row.add_row(
+        score_badge(title.scores.imdb),
+        colored_bar(percent, width=_BAR_WIDTH),
+        Text(format_percent(percent), style=band(percent)),
     )
+    blocks: list[Text | Table] = [
+        Text(heading_text(title), style="bold"),
+        Text(""),
+        row,
+    ]
+    if director:
+        blocks.extend([Text(""), Text(director_row(title), style="dim")])
+    parts: list[Panel | Text] = [
+        Panel(Group(*blocks), border_style="grey42", padding=(0, 1), expand=False)
+    ]
+    links = rich_links(title.imdb_id)
+    if links is not None:
+        footer = Text("  ")
+        footer.append_text(links)
+        parts.append(footer)
+    return Group(*parts)
 
 
-def text_card(title: Title, *, plot: str, plain: bool) -> str:
+def text_card(title: Title, *, plot: str, plain: bool, director: bool = False) -> str:
     head = "  ".join(
         bit for bit in (title.title, title.year, title.rated, title.runtime) if bit
     )
     lines = [head]
-    sub = _subtitle(title)
+    sub = _subtitle(title, include_director=not director)
     if sub:
         lines.append(sub)
     lines.append("")
     for row in score_rows(title, plain=plain):
         note = f"  {row.note}" if row.note else ""
         lines.append(f"{row.label:<16}{row.value:>5}  {row.graphic}{note}")
+    if director:
+        lines.extend(["", director_row(title)])
     shown = plot_text(title, plot)
     if shown:
         lines.extend(["", fill(shown, width=68)])
-    if title.imdb_id:
-        lines.extend(["", title.imdb_id])
+    links = text_links(title.imdb_id)
+    if links:
+        lines.extend(["", links])
     return "\n".join(lines)
 
 
-def rich_card(title: Title, *, plot: str, width: int = _CARD_WIDTH) -> Panel:
+def text_full(title: Title, *, plot: str, plain: bool, director: bool = False) -> str:
+    lines = [heading_text(title)]
+    meta = "  ·  ".join(
+        bit for bit in (title.kind, title.rated, title.runtime) if bit
+    )
+    if meta:
+        lines.append(meta)
+    sub = _subtitle(title, include_director=not director)
+    if sub:
+        lines.append(sub)
+    if title.actors:
+        lines.append(f"{'Cast':<16}{title.actors}")
+    lines.append("")
+    for row in score_rows(title, plain=plain):
+        note = f"  {row.note}" if row.note else ""
+        lines.append(f"{row.label:<16}{row.value:>5}  {row.graphic}{note}")
+    if director:
+        lines.extend(["", director_row(title)])
+    shown = plot_text(title, plot)
+    if shown:
+        lines.extend(["", fill(shown, width=68)])
+    extras: list[str] = []
+    if title.awards:
+        extras.append(fill(title.awards, width=68))
+    if title.box_office:
+        extras.append(f"{'Box office':<16}{title.box_office}")
+    if extras:
+        lines.extend(["", *extras])
+    links = text_links(title.imdb_id)
+    if links:
+        lines.extend(["", links])
+    return "\n".join(lines)
+
+
+def rich_card(
+    title: Title,
+    *,
+    plot: str,
+    width: int = _CARD_WIDTH,
+    director: bool = False,
+    full: bool = False,
+) -> Panel:
     header = Text()
-    header.append(title.title, style="bold")
-    if title.year:
-        header.append("  ")
-        header.append(title.year)
-    if title.rated:
-        header.append("  ")
-        header.append(title.rated, style="dim")
-    if title.runtime:
-        header.append("  ")
-        header.append(title.runtime, style="dim")
+    if full:
+        header.append(heading_text(title), style="bold")
+    else:
+        header.append(title.title, style="bold")
+        if title.year:
+            header.append("  ")
+            header.append(title.year)
+        if title.rated:
+            header.append("  ")
+            header.append(title.rated, style="dim")
+        if title.runtime:
+            header.append("  ")
+            header.append(title.runtime, style="dim")
 
     blocks: list[Text | Table] = [header]
-    if title.genre or title.director:
-        line = Text()
-        if title.genre:
-            line.append(title.genre, style="italic")
-        if title.director:
-            if title.genre:
-                line.append("  ·  ", style="dim")
-            line.append(title.director, style="dim")
-        blocks.append(line)
+    if full:
+        meta = "  ·  ".join(
+            bit for bit in (title.kind, title.rated, title.runtime) if bit
+        )
+        if meta:
+            blocks.append(Text(meta, style="dim"))
+    sub = _subtitle(title, include_director=not director)
+    if sub:
+        blocks.append(Text(sub, style="dim"))
+    if full and title.actors:
+        blocks.append(Text.assemble(("Cast", "bold"), "  ", (title.actors, "dim")))
 
     grid = Table.grid(padding=(0, 1))
     grid.add_column(width=16)
@@ -172,14 +284,24 @@ def rich_card(title: Title, *, plot: str, width: int = _CARD_WIDTH) -> Panel:
         )
     blocks.append(Text(""))
     blocks.append(grid)
+    if director:
+        blocks.append(Text(""))
+        blocks.append(Text(director_row(title)))
 
     shown = plot_text(title, plot)
     if shown:
         blocks.append(Text(""))
         blocks.append(Text(shown))
-    if title.imdb_id:
+    if full and (title.awards or title.box_office):
         blocks.append(Text(""))
-        blocks.append(Text(title.imdb_id, style="dim"))
+        if title.awards:
+            blocks.append(Text(title.awards, style="dim"))
+        if title.box_office:
+            blocks.append(Text.assemble(("Box office", "bold"), "  ", title.box_office))
+    links = rich_links(title.imdb_id)
+    if links is not None:
+        blocks.append(Text(""))
+        blocks.append(links)
 
     return Panel(Group(*blocks), border_style="grey42", padding=(0, 1), width=width)
 
@@ -219,12 +341,73 @@ def stars(score: float | None, *, plain: bool) -> str:
     return on * filled + off * (10 - filled)
 
 
-def bar(percent: int | None, *, plain: bool) -> str:
+def bar(percent: int | None, *, plain: bool, width: int = 10) -> str:
     on, off = ("#", "-") if plain else ("█", "░")
     if percent is None:
-        return off * 10
-    filled = max(0, min(10, round(percent / 10)))
-    return on * filled + off * (10 - filled)
+        return off * width
+    filled = max(0, min(width, round(percent / 100 * width)))
+    return on * filled + off * (width - filled)
+
+
+def colored_bar(percent: int | None, *, width: int) -> Text:
+    text = Text()
+    if percent is None:
+        text.append("░" * width, style="grey37")
+        return text
+    filled = max(0, min(width, round(percent / 100 * width)))
+    text.append("█" * filled, style=band(percent))
+    text.append("░" * (width - filled), style="grey37")
+    return text
+
+
+def score_badge(value: float | None) -> Text:
+    label = f" {format_imdb(value)} "
+    if value is None:
+        return Text(label, style="dim")
+    return Text(label, style="bold black on gold1")
+
+
+def imdb_percent(score: float | None) -> int | None:
+    """IMDb is out of 10, so 8.7 fills 87% of the bar."""
+    if score is None:
+        return None
+    return max(0, min(100, round(score * 10)))
+
+
+def format_score_marker(value: float | None) -> str:
+    return f"[{format_imdb(value)}]"
+
+
+def heading_text(title: Title) -> str:
+    if title.year:
+        return f"{title.title} ({title.year})"
+    return title.title
+
+
+def imdb_links(imdb_id: str) -> list[tuple[str, str]]:
+    root = f"https://www.imdb.com/title/{imdb_id}"
+    return [
+        ("IMDb", f"{root}/"),
+        ("Ratings", f"{root}/ratings/"),
+        ("Reviews", f"{root}/reviews/"),
+    ]
+
+
+def text_links(imdb_id: str) -> str:
+    if not imdb_id:
+        return ""
+    return "\n".join(f"{label:<8}{url}" for label, url in imdb_links(imdb_id))
+
+
+def rich_links(imdb_id: str) -> Text | None:
+    if not imdb_id:
+        return None
+    line = Text()
+    for index, (label, url) in enumerate(imdb_links(imdb_id)):
+        if index:
+            line.append(" · ", style="grey58")
+        line.append(label, style=Style(color="grey58", link=url))
+    return line
 
 
 def format_imdb(value: float | None) -> str:
@@ -279,9 +462,15 @@ def plot_text(title: Title, mode: str) -> str:
     return title.plot
 
 
-def _subtitle(title: Title) -> str:
-    bits = [bit for bit in (title.genre, title.director) if bit]
-    return "  ·  ".join(bits)
+def director_row(title: Title) -> str:
+    return f"{'Director':<16}{title.director or 'n/a'}"
+
+
+def _subtitle(title: Title, *, include_director: bool = True) -> str:
+    bits = [title.genre]
+    if include_director:
+        bits.append(title.director)
+    return "  ·  ".join(bit for bit in bits if bit)
 
 
 def _write(text: str) -> None:
