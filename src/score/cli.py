@@ -85,7 +85,7 @@ def main(argv: Sequence[str] | None = None, *, http: httpx.Client | None = None)
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="score",
-        description="Look up a movie or series by title or IMDb id.",
+        description="OMDb CLI looks up a movie or series by title or IMDb id.",
     )
     parser.add_argument(
         "title",

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "omdb-score"
 dynamic = ["version"]
-description = "Look up movie and series scores from OMDb in the terminal."
+description = "OMDb CLI looks up movie and series scores from the terminal."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -39,9 +39,9 @@ dev = ["pytest>=8", "ruff>=0.6"]
 score = "score.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/thaikolja/score-cli"
-Repository = "https://github.com/thaikolja/score-cli"
-Issues = "https://github.com/thaikolja/score-cli/issues"
+Homepage = "https://github.com/thaikolja/omdb-cli"
+Repository = "https://github.com/thaikolja/omdb-cli"
+Issues = "https://github.com/thaikolja/omdb-cli/issues"
 
 [tool.hatch.version]
 path = "src/score/__init__.py"

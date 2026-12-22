@@ -1,16 +1,16 @@
-# score
+# OMDb CLI
 
-[![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE) [![CI](https://img.shields.io/github/actions/workflow/status/thaikolja/score-cli/ci.yml?branch=main&label=ci)](https://github.com/thaikolja/score-cli/actions) [![Version](https://img.shields.io/badge/version-0.1.0-ff8c00)](https://github.com/thaikolja/score-cli)
+[![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE) [![CI](https://img.shields.io/github/actions/workflow/status/thaikolja/omdb-cli/ci.yml?branch=main&label=ci)](https://github.com/thaikolja/omdb-cli/actions) [![Version](https://img.shields.io/badge/version-0.1.0-ff8c00)](https://github.com/thaikolja/omdb-cli)
 
 Look up IMDb, Rotten Tomatoes, and Metacritic scores from the terminal.
 
-`score` fetches a title or an IMDb id from [OMDb](https://www.omdbapi.com/) and prints a short score card: the title and year, an IMDb bar, and links to the movie.
+OMDb CLI fetches a title or an IMDb id from [OMDb](https://www.omdbapi.com/) and prints a short score card: the title and year, an IMDb bar, and links to the movie. The command is `score`.
 
 ## Install
 
 Requires Python 3.11 or newer.
 
-The PyPI project is `omdb-score`. It installs the `score` command. The PyPI names `score` and `score-cli` are unrelated projects.
+The PyPI package is `omdb-score`. It installs the `score` command. The names `omdb-cli`, `score`, and `score-cli` on PyPI are unrelated projects.
 
 ```bash
 pipx install omdb-score
@@ -25,8 +25,8 @@ pipx install "omdb-score[cache]"
 Or from a clone:
 
 ```bash
-git clone https://github.com/thaikolja/score-cli.git
-cd score-cli
+git clone https://github.com/thaikolja/omdb-cli.git
+cd omdb-cli
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
@@ -133,4 +133,4 @@ pytest
 
 ## License
 
-Released under the MIT License. Copyright 2026 Kolja Nolte. The full text is in [LICENSE](https://github.com/thaikolja/score-cli/blob/main/LICENSE).
+Released under the MIT License. Copyright 2026 Kolja Nolte. The full text is in [LICENSE](https://github.com/thaikolja/omdb-cli/blob/main/LICENSE).
