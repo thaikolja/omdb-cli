@@ -10,10 +10,16 @@ Look up IMDb, Rotten Tomatoes, and Metacritic scores from the terminal.
 
 Requires Python 3.11 or newer.
 
-This project is not on PyPI. The PyPI names `score` and `score-cli` belong to other projects. Install from this repository:
+The PyPI project is `omdb-score`. It installs the `score` command. The PyPI names `score` and `score-cli` are unrelated projects.
 
 ```bash
-pipx install "git+https://github.com/thaikolja/score-cli.git@main"
+pipx install omdb-score
+```
+
+Redis support is optional:
+
+```bash
+pipx install "omdb-score[cache]"
 ```
 
 Or from a clone:
@@ -24,12 +30,6 @@ cd score-cli
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
-```
-
-Redis support is optional:
-
-```bash
-python -m pip install ".[cache]"
 ```
 
 Check the command:
@@ -133,4 +133,4 @@ pytest
 
 ## License
 
-Released under the MIT License. Copyright 2026 Kolja Nolte. The full text is in [LICENSE](LICENSE).
+Released under the MIT License. Copyright 2026 Kolja Nolte. The full text is in [LICENSE](https://github.com/thaikolja/score-cli/blob/main/LICENSE).

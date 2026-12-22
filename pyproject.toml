@@ -3,19 +3,22 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "score"
-version = "0.1.0"
+name = "omdb-score"
+dynamic = ["version"]
 description = "Look up movie and series scores from OMDb in the terminal."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "Kolja Nolte", email = "kolja.nolte@gmail.com" }]
-keywords = ["imdb", "omdb", "movies", "cli"]
+keywords = ["imdb", "omdb", "movies", "cli", "rotten-tomatoes", "metacritic"]
 classifiers = [
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -38,9 +41,21 @@ score = "score.cli:main"
 [project.urls]
 Homepage = "https://github.com/thaikolja/score-cli"
 Repository = "https://github.com/thaikolja/score-cli"
+Issues = "https://github.com/thaikolja/score-cli/issues"
+
+[tool.hatch.version]
+path = "src/score/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/score"]
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/.github",
+    "/.venv",
+    "/dist",
+    "/tests",
+]
 
 [tool.ruff]
 target-version = "py311"
